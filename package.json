@@ -1,0 +1,13 @@
+{
+  "name": "tizenxmasplus",
+  "version": "1.0.0",
+  "description": "Christmas Plus TV wrapper for TizenBrew",
+  "main": "index.js",
+  "type": "module",
+  "tizenbrew": {
+    "displayName": "Christmas Plus TV",
+    "appName": "christmasplus",
+    "packageType": "app",
+    "icon": "icon.png"
+  }
+}
