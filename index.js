@@ -1,10 +1,126 @@
 (function () {
   var TARGET_URL = 'https://christmasplus.tv/home';
+  var SEEK_STEP_SECONDS = 10;
 
   // 1. Redirect to target site if still on TizenBrew host
   if (window.location.hostname !== 'christmasplus.tv') {
     window.location.replace(TARGET_URL);
     return;
+  }
+
+  // Locate the active or primary HTML5 <video> element on the page
+  function getActiveVideo() {
+    var videos = document.querySelectorAll('video');
+    if (!videos || videos.length === 0) return null;
+
+    var fallback = null;
+    for (var i = 0; i < videos.length; i++) {
+      var v = videos[i];
+      var rect = v.getBoundingClientRect();
+      var isVisible = rect.width > 0 && rect.height > 0 && window.getComputedStyle(v).visibility !== 'hidden';
+
+      if (!v.paused && !v.ended) {
+        return v;
+      }
+      if (!fallback && isVisible) {
+        fallback = v;
+      }
+    }
+    return fallback || videos[0];
+  }
+
+  // Brief on-screen HUD toast so media actions are visibly confirmed on TV
+  function showMediaToast(text) {
+    var id = '__tizenMediaToast';
+    var toast = document.getElementById(id);
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = id;
+      toast.style.cssText = [
+        'position:fixed',
+        'top:28px',
+        'right:28px',
+        'z-index:2147483647',
+        'padding:10px 18px',
+        'border-radius:8px',
+        'background:rgba(15,15,20,0.88)',
+        'color:#ffffff',
+        'font-family:sans-serif',
+        'font-size:20px',
+        'font-weight:700',
+        'border:2px solid #ff2a2a',
+        'box-shadow:0 6px 20px rgba(0,0,0,0.6)',
+        'pointer-events:none',
+        'opacity:0',
+        'transition:opacity 0.15s ease'
+      ].join(';');
+      (document.body || document.documentElement).appendChild(toast);
+    }
+
+    toast.textContent = text;
+    toast.style.opacity = '1';
+
+    if (window.__tizenToastTimer) {
+      clearTimeout(window.__tizenToastTimer);
+    }
+    window.__tizenToastTimer = setTimeout(function () {
+      toast.style.opacity = '0';
+    }, 1200);
+  }
+
+  // Handle Samsung Tizen media remote keys against the HTML5 video element
+  function handleMediaKey(code) {
+    var video = getActiveVideo();
+    if (!video) return false;
+
+    if (code === 415) { // Play
+      if (video.paused) {
+        var playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(function () {});
+        }
+      }
+      showMediaToast('▶ Play');
+      return true;
+    }
+
+    if (code === 19) { // Pause
+      if (!video.paused) {
+        video.pause();
+      }
+      showMediaToast('❚❚ Pause');
+      return true;
+    }
+
+    if (code === 413) { // Stop
+      video.pause();
+      try {
+        video.currentTime = 0;
+      } catch (err) {}
+      showMediaToast('■ Stop');
+      return true;
+    }
+
+    if (code === 412) { // Rewind (-10s)
+      var nextRewind = Math.max(0, (video.currentTime || 0) - SEEK_STEP_SECONDS);
+      try {
+        video.currentTime = nextRewind;
+      } catch (err) {}
+      showMediaToast('⏪ -' + SEEK_STEP_SECONDS + 's');
+      return true;
+    }
+
+    if (code === 417) { // Fast-Forward (+10s)
+      var duration = isFinite(video.duration) ? video.duration : Infinity;
+      var nextForward = Math.min(duration, (video.currentTime || 0) + SEEK_STEP_SECONDS);
+      try {
+        video.currentTime = nextForward;
+      } catch (err) {}
+      showMediaToast('⏩ +' + SEEK_STEP_SECONDS + 's');
+      return true;
+    }
+
+    return false;
   }
 
   function initTVNavigation() {
@@ -93,7 +209,6 @@
         }
 
         if (valid) {
-          // Weight perpendicular alignment heavily so rows/columns stay predictable
           var score = primaryDist + secondaryDist * 2.5;
           if (score < bestScore) {
             bestScore = score;
@@ -112,9 +227,17 @@
       }
     }
 
-    // 5. Bind Tizen Remote Keycodes (Arrows, Enter/OK, Return/Back, Media Keys)
+    // 5. Bind Tizen Remote Keycodes (Media Keys, Arrows, Enter/OK, Return/Back)
     document.addEventListener('keydown', function (e) {
       var code = e.keyCode;
+
+      if (code === 415 || code === 19 || code === 413 || code === 412 || code === 417) {
+        if (handleMediaKey(code)) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
 
       if (code === 37) {        // Left
         e.preventDefault();
@@ -144,7 +267,6 @@
       }
     }, true);
 
-    // Focus the first interactive element once the page settles
     setTimeout(function () {
       var initial = getFocusableElements();
       if (initial.length > 0 && (!document.activeElement || document.activeElement === document.body)) {
@@ -153,7 +275,6 @@
     }, 1200);
   }
 
-  // Run immediately if DOM is already loaded, otherwise wait for DOMContentLoaded
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initTVNavigation);
   } else {
