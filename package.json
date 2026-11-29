@@ -2,12 +2,15 @@
   "name": "tizenxmasplus",
   "version": "1.0.0",
   "description": "Christmas Plus TV wrapper for TizenBrew",
+  "appName": "Christmas Plus TV",
+  "packageType": "mods",
+  "websiteURL": "https://christmasplus.tv/home",
   "main": "index.js",
-  "type": "module",
-  "tizenbrew": {
-    "displayName": "Christmas Plus TV",
-    "appName": "christmasplus",
-    "packageType": "app",
-    "icon": "icon.png"
-  }
+  "keys": [
+    "MediaPlay",
+    "MediaPause",
+    "MediaStop",
+    "MediaRewind",
+    "MediaFastForward"
+  ]
 }
